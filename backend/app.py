@@ -99,11 +99,10 @@ async def check_models():
         checks["faiss"] = f"✗ Error: {str(e)[:100]}"
     
     try:
-        from models.whisper_model import _get_whisper
-        ws = _get_whisper()
-        checks["whisper"] = "✓ Available" if ws else "✗ Not loaded yet"
+        from models.whisper_model import get_speech_model_status
+        checks["speech_asr"] = get_speech_model_status(load=False)
     except Exception as e:
-        checks["whisper"] = f"✗ Error: {str(e)[:100]}"
+        checks["speech_asr"] = f"✗ Error: {str(e)[:100]}"
     
     try:
         import serpapi

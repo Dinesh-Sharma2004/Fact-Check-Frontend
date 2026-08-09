@@ -15,6 +15,14 @@ services:
         sync: false
       - key: HF_API_TOKEN
         sync: false
+      - key: SPEECH_ASR_MODEL
+        value: openai/whisper-tiny
+      - key: SPEECH_ASR_TASK
+        value: transcribe
+      - key: SPEECH_SAMPLE_RATE
+        value: "16000"
+      - key: SPEECH_CLASSIFIER_MODEL
+        value: ""
       - key: NEWS_API_KEY
         sync: false
       - key: REDIS_HOST

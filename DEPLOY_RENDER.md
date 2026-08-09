@@ -13,7 +13,7 @@ Do not copy the current local `.env` file into Render as-is. The keys in it shou
 - `GROQ_API_KEY`
 - `SERPAPI_KEY`
 - `NEWS_API_KEY`
-- `HF_API_TOKEN` if you plan to use Hugging Face image inference
+- `HF_API_TOKEN` if you plan to use private Hugging Face models or image inference
 
 ## Option 1: Blueprint Deploy
 
@@ -25,7 +25,7 @@ Do not copy the current local `.env` file into Render as-is. The keys in it shou
    - `GROQ_API_KEY`
    - `SERPAPI_KEY`
    - `NEWS_API_KEY` (optional if unused)
-   - `HF_API_TOKEN` (optional if unused)
+   - `HF_API_TOKEN` (optional unless you use private Hugging Face models)
 6. Create the services.
 
 Render will automatically:
@@ -53,6 +53,10 @@ Set environment variables:
 - `SERPAPI_KEY`
 - `NEWS_API_KEY` if needed
 - `HF_API_TOKEN` if needed
+- `SPEECH_ASR_MODEL=openai/whisper-tiny` or a fine-tuned Hugging Face/local checkpoint
+- `SPEECH_ASR_TASK=transcribe`
+- `SPEECH_SAMPLE_RATE=16000`
+- `SPEECH_CLASSIFIER_MODEL=<optional Hugging Face audio-classification checkpoint>`
 - `REDIS_TIMEOUT_SEC=0.15`
 - `REDIS_RETRY_AFTER_SEC=30`
 - `RAG_SEARCH_TIMEOUT_SEC=2.5`
@@ -92,10 +96,13 @@ After deployment, verify:
 1. Backend health works at `/health`
 2. Frontend loads without API URL errors
 3. Fact check requests reach the backend
-4. Voice and image routes work only if their external API keys are configured
+4. Voice transcription works with the local HuggingFace speech model
+5. Image routes work only if their external API keys are configured
 
 ## Notes
 
 - The backend reads `.env` only for local development. Render should use dashboard or blueprint environment variables.
 - The frontend now accepts either `VITE_API_BASE_URL` or `VITE_API_ORIGIN`. If the value does not end in `/api`, the app appends it automatically.
 - Backend CORS is now controlled by `CORS_ORIGINS`.
+- Speech no longer uses Groq. Set `SPEECH_ASR_MODEL` to a fine-tuned checkpoint, for example `speech_models/finetuned-whisper-tiny`, after training.
+- `/api/voice-classify` stays disabled until `SPEECH_CLASSIFIER_MODEL` is set.

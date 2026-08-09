@@ -79,7 +79,7 @@ export async function streamFactCheck(query, mode, onData, signal) {
 
 export async function transcribeAudio(blob) {
   const formData = new FormData();
-  formData.append("file", blob, "recording.webm");
+  formData.append("file", blob, "recording.wav");
 
   const res = await fetch(`${API_BASE}/voice-transcribe`, {
     method: "POST",

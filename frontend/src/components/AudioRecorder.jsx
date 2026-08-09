@@ -1,9 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function AudioRecorder({ onAudioReady }) {
   const [isRecording, setIsRecording] = useState(false);
-  const mediaRecorderRef = useRef(null);
+  const audioContextRef = useRef(null);
   const chunksRef = useRef([]);
+  const processorRef = useRef(null);
+  const sampleRateRef = useRef(16000);
+  const sourceRef = useRef(null);
   const streamRef = useRef(null);
 
   const stopRecorderTracks = () => {
@@ -13,10 +16,41 @@ export default function AudioRecorder({ onAudioReady }) {
     }
   };
 
+  const cleanupAudioGraph = async () => {
+    processorRef.current?.disconnect();
+    sourceRef.current?.disconnect();
+    processorRef.current = null;
+    sourceRef.current = null;
+
+    if (audioContextRef.current?.state !== "closed") {
+      await audioContextRef.current?.close();
+    }
+    audioContextRef.current = null;
+    stopRecorderTracks();
+  };
+
+  useEffect(() => {
+    return () => {
+      cleanupAudioGraph();
+    };
+  }, []);
+
+  const finishRecording = async () => {
+    setIsRecording(false);
+    await cleanupAudioGraph();
+
+    if (!chunksRef.current.length) return;
+
+    const blob = encodeWav(chunksRef.current, sampleRateRef.current);
+    chunksRef.current = [];
+    if (onAudioReady) {
+      await onAudioReady(blob);
+    }
+  };
+
   const toggleRecording = async () => {
     if (isRecording) {
-      mediaRecorderRef.current?.stop();
-      setIsRecording(false);
+      await finishRecording();
       return;
     }
 
@@ -24,28 +58,28 @@ export default function AudioRecorder({ onAudioReady }) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
 
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      const audioContext = new AudioContext();
+      audioContextRef.current = audioContext;
+      sampleRateRef.current = audioContext.sampleRate;
       chunksRef.current = [];
 
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          chunksRef.current.push(event.data);
-        }
+      const source = audioContext.createMediaStreamSource(stream);
+      const processor = audioContext.createScriptProcessor(4096, 1, 1);
+      sourceRef.current = source;
+      processorRef.current = processor;
+
+      processor.onaudioprocess = (event) => {
+        const input = event.inputBuffer.getChannelData(0);
+        chunksRef.current.push(new Float32Array(input));
       };
 
-      mediaRecorder.onstop = async () => {
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
-        stopRecorderTracks();
-        if (onAudioReady) {
-          await onAudioReady(blob);
-        }
-      };
+      source.connect(processor);
+      processor.connect(audioContext.destination);
 
-      mediaRecorder.start();
       setIsRecording(true);
     } catch (error) {
-      stopRecorderTracks();
+      await cleanupAudioGraph();
       setIsRecording(false);
       console.error("Microphone access failed:", error);
     }
@@ -65,4 +99,51 @@ export default function AudioRecorder({ onAudioReady }) {
       </svg>
     </button>
   );
+}
+
+function encodeWav(chunks, sampleRate) {
+  const totalLength = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const samples = new Float32Array(totalLength);
+  let offset = 0;
+
+  chunks.forEach((chunk) => {
+    samples.set(chunk, offset);
+    offset += chunk.length;
+  });
+
+  const bytesPerSample = 2;
+  const blockAlign = bytesPerSample;
+  const dataSize = samples.length * bytesPerSample;
+  const buffer = new ArrayBuffer(44 + dataSize);
+  const view = new DataView(buffer);
+
+  writeAscii(view, 0, "RIFF");
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(view, 8, "WAVE");
+  writeAscii(view, 12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, bytesPerSample * 8, true);
+  writeAscii(view, 36, "data");
+  view.setUint32(40, dataSize, true);
+
+  let pointer = 44;
+  samples.forEach((sample) => {
+    const clamped = Math.max(-1, Math.min(1, sample));
+    const value = clamped < 0 ? clamped * 0x8000 : clamped * 0x7fff;
+    view.setInt16(pointer, value, true);
+    pointer += bytesPerSample;
+  });
+
+  return new Blob([view], { type: "audio/wav" });
+}
+
+function writeAscii(view, offset, value) {
+  for (let i = 0; i < value.length; i += 1) {
+    view.setUint8(offset + i, value.charCodeAt(i));
+  }
 }

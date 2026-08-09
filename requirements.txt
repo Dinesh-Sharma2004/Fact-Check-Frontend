@@ -6,7 +6,12 @@ faiss-cpu
 sentence-transformers
 transformers
 torch
-openai-whisper
+accelerate
+datasets
+evaluate
+jiwer
+librosa
+soundfile
 pydub
 requests
 beautifulsoup4
